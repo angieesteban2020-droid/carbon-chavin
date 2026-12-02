@@ -20,6 +20,10 @@
     { id: 'Otros', label: 'Otros gastos', tipo: 'variable', icon: '🧾' }
   ];
 
+  function round2(n) {
+    return Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
+  }
+
   function uid(prefix) {
     return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
   }
@@ -428,14 +432,80 @@
   function calcClientBalance(clienteId, state) {
     const ventasCli = (state.ventas || []).filter((v) => v.clienteId === clienteId);
     const cobrosCli = (state.cobros || []).filter((c) => c.clienteId === clienteId);
-    const totalVendido = ventasCli.reduce((s, v) => s + (Number(v.total) || 0), 0);
-    const pagadoEnVenta = ventasCli.reduce((s, v) => s + (Number(v.montoPagado) || 0), 0);
-    const abonosPosteriores = cobrosCli.reduce((s, c) => s + (Number(c.monto) || 0), 0);
-    const deuda = Math.max(0, totalVendido - pagadoEnVenta - abonosPosteriores);
+    const totalVendido = round2(ventasCli.reduce((s, v) => s + (Number(v.total) || 0), 0));
+    const pagadoEnVenta = round2(ventasCli.reduce((s, v) => s + (Number(v.montoPagado) || 0), 0));
+    const abonosPosteriores = round2(cobrosCli.reduce((s, c) => s + (Number(c.monto) || 0), 0));
+    const deuda = round2(Math.max(0, totalVendido - pagadoEnVenta - abonosPosteriores));
     const bolsasCompradas = ventasCli
       .filter((v) => v.unidad === 'bolsa_10kg' || !v.unidad)
       .reduce((s, v) => s + (Number(v.cantidad) || 0), 0);
-    return { totalVendido, pagado: pagadoEnVenta + abonosPosteriores, deuda, bolsasCompradas, numPedidos: ventasCli.length };
+    return { totalVendido, pagado: round2(pagadoEnVenta + abonosPosteriores), deuda, bolsasCompradas, numPedidos: ventasCli.length };
+  }
+
+  /**
+   * Asigna los cobros posteriores (tabla Cobros) cronológicamente (FIFO) a las ventas
+   * con saldo pendiente de cada cliente, para que la vista de Ventas muestre el
+   * monto realmente pagado (ej. Tuber: 600 + 500 = 1100) y el estado real.
+   */
+  function calcSalesPaymentMap(state) {
+    const map = {};
+    const ventas = (state.ventas || []).slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+    const cobros = (state.cobros || []).slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || ''));
+
+    // Inicializar cada venta con lo pagado al momento de la venta
+    ventas.forEach((v) => {
+      const total = round2(v.total);
+      const inicial = round2(Math.min(total, Number(v.montoPagado) || 0));
+      map[v.id] = {
+        inicial,
+        abonos: 0,
+        pagadoTotal: inicial,
+        saldo: round2(Math.max(0, total - inicial)),
+        estadoReal: inicial >= total - 0.01 ? 'pagado' : inicial > 0 ? 'parcial' : 'fiado'
+      };
+    });
+
+    // Agrupar ventas por cliente en orden cronológico
+    const ventasPorCliente = {};
+    ventas.forEach((v) => {
+      if (!ventasPorCliente[v.clienteId]) ventasPorCliente[v.clienteId] = [];
+      ventasPorCliente[v.clienteId].push(v);
+    });
+
+    // Distribuir cada cobro en orden FIFO sobre las ventas pendientes del cliente
+    cobros.forEach((c) => {
+      let restante = round2(c.monto);
+      if (restante <= 0) return;
+
+      // Si el cobro tiene ventaId específico, aplicarlo primero ahí
+      if (c.ventaId && map[c.ventaId] && map[c.ventaId].saldo > 0) {
+        const aplicar = round2(Math.min(restante, map[c.ventaId].saldo));
+        map[c.ventaId].abonos = round2(map[c.ventaId].abonos + aplicar);
+        map[c.ventaId].pagadoTotal = round2(map[c.ventaId].pagadoTotal + aplicar);
+        map[c.ventaId].saldo = round2(map[c.ventaId].saldo - aplicar);
+        restante = round2(restante - aplicar);
+      }
+
+      const list = ventasPorCliente[c.clienteId] || [];
+      for (let i = 0; i < list.length && restante > 0.009; i++) {
+        const entry = map[list[i].id];
+        if (entry.saldo <= 0.009) continue;
+        const aplicar = round2(Math.min(restante, entry.saldo));
+        entry.abonos = round2(entry.abonos + aplicar);
+        entry.pagadoTotal = round2(entry.pagadoTotal + aplicar);
+        entry.saldo = round2(entry.saldo - aplicar);
+        restante = round2(restante - aplicar);
+      }
+    });
+
+    // Recalcular estado real final
+    ventas.forEach((v) => {
+      const entry = map[v.id];
+      const total = round2(v.total);
+      entry.estadoReal = entry.saldo <= 0.01 && total > 0 ? 'pagado' : entry.pagadoTotal > 0.01 ? 'parcial' : 'fiado';
+    });
+
+    return map;
   }
 
   function calcTotalReceivables(state) {
@@ -685,6 +755,7 @@
   const CarbonStore = {
     MEDIOS_PAGO,
     CATEGORIAS_GASTO,
+    round2,
     uid,
     todayISO,
     shiftDaysISO,
@@ -698,6 +769,7 @@
     calcLoteStats,
     getActiveLote,
     calcClientBalance,
+    calcSalesPaymentMap,
     calcTotalReceivables,
     calcCashBalances,
     calcLoanSummary,
