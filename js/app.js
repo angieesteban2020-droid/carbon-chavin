@@ -51,6 +51,7 @@
     upload: '<path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M4 20h16"/>',
     printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
     phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92Z"/>',
+    message: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/>',
     check: '<path d="M20 6 9 17l-5-5"/>'
   };
 
@@ -292,6 +293,34 @@
       ? Math.min(100, (repMes.bolsasVendidas / repMes.bolsasEquilibrio) * 100)
       : 0;
 
+    const payMap = S.calcSalesPaymentMap(state);
+
+    // Datos para gráficos visuales en Inicio
+    const totalFacturadoHist = S.round2(state.ventas.reduce((s, v) => s + (Number(v.total) || 0), 0));
+    const totalCobradoHist = S.round2(Math.max(0, totalFacturadoHist - totalFiados));
+    const cobradoPct = totalFacturadoHist > 0 ? Math.round((totalCobradoHist / totalFacturadoHist) * 100) : 0;
+
+    // Ventas por cliente (Top 5) para gráfico de barras vertical
+    const ventasPorCliente = state.clientes
+      .map((c) => ({ nombre: c.nombre, total: S.calcClientBalance(c.id, state).totalVendido }))
+      .filter((x) => x.total > 0)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+    const maxCliVenta = ventasPorCliente.length ? ventasPorCliente[0].total : 1;
+
+    // Lista de deudores ordenados por mayor deuda + días desde última venta pendiente
+    const hoyMs = Date.now();
+    const deudoresList = state.clientes
+      .map((c) => {
+        const bal = S.calcClientBalance(c.id, state);
+        const ventasPend = state.ventas.filter((v) => v.clienteId === c.id && (payMap[v.id]?.saldo || 0) > 0.01);
+        const oldestFecha = ventasPend.map((v) => v.fecha).sort()[0] || '';
+        const dias = oldestFecha ? Math.max(0, Math.floor((hoyMs - new Date(oldestFecha + 'T12:00:00').getTime()) / 86400000)) : 0;
+        return { cliente: c, deuda: bal.deuda, dias };
+      })
+      .filter((d) => d.deuda > 0.01)
+      .sort((a, b) => b.deuda - a.deuda);
+
     // Feed unificado (ventas y gastos recientes) al estilo app fintech nativa
     const feedItems = [
       ...state.ventas.map((v) => ({
@@ -300,7 +329,7 @@
         title: getClientName(v.clienteId),
         meta: `${v.cantidad} ${v.unidad === 'kilo' ? 'kg' : v.unidad === 'cisco' ? 'cisco' : v.unidad === 'saco' ? 'sacos' : 'bolsas'} · ${formatDateShort(v.fecha)}`,
         medio: v.medioPago,
-        status: v.estadoPago,
+        status: payMap[v.id]?.estadoReal || v.estadoPago,
         amount: Number(v.total) || 0
       })),
       ...state.gastos.map((g) => ({
@@ -404,6 +433,70 @@
           <span class="metric-sub">${loan.activo ? `Cuota ${S.formatMoney(loan.cuotaMensual)} · día ${loan.diaVencimiento}` : 'Configurar en Préstamo'}</span>
         </div>
       </section>
+
+      <!-- Gráficos Visuales + Cuentas por Cobrar -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Ventas por cliente y cobranza</div>
+              <div class="card-subtitle">Total facturado: ${S.formatMoney(totalFacturadoHist)} · Cobrado: ${cobradoPct}%</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-goto="reportes">Ver reportes</button>
+          </div>
+          <div class="split-bar" style="margin-bottom:8px">
+            <div class="split-seg-in" style="width:${cobradoPct}%"></div>
+            <div class="split-seg-out" style="width:${100 - cobradoPct}%"></div>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted); margin-bottom:10px">
+            <span>Cobrado: <strong class="text-success">${S.formatMoney(totalCobradoHist)}</strong></span>
+            <span>Por cobrar: <strong class="text-danger">${S.formatMoney(totalFiados)}</strong></span>
+          </div>
+          ${ventasPorCliente.length ? `
+            <div class="vchart">
+              ${ventasPorCliente.map((vc) => {
+                const hPct = Math.max(8, Math.round((vc.total / maxCliVenta) * 100));
+                return `
+                  <div class="vchart-col">
+                    <div class="vchart-val">S/${Math.round(vc.total)}</div>
+                    <div class="vchart-bar-wrap"><div class="vchart-bar" style="height:${hPct}%"></div></div>
+                    <div class="vchart-lbl" title="${esc(vc.nombre)}">${esc(vc.nombre)}</div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `<div class="empty-state">Registra ventas para ver el gráfico.</div>`}
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Cuentas por cobrar (Deudores)</div>
+              <div class="card-subtitle">${deudoresList.length ? `${deudoresList.length} cliente(s) con saldo pendiente` : 'Todos al día'}</div>
+            </div>
+            <button class="btn btn-ghost btn-sm" data-goto="clientes">Ver directorio</button>
+          </div>
+          ${deudoresList.length ? `
+            <div>
+              ${deudoresList.map((d) => `
+                <div class="debtor-row">
+                  <div style="min-width:0">
+                    <div class="font-bold" style="font-size:13.5px">${esc(d.cliente.nombre)}</div>
+                    <div class="text-muted" style="font-size:12px">
+                      Debe <strong class="text-danger font-mono">${S.formatMoney(d.deuda)}</strong>
+                      ${d.dias >= 10 ? ` · <span class="status-tag warning">${d.dias} días</span>` : d.dias > 0 ? ` · hace ${d.dias}d` : ''}
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:6px; flex-shrink:0">
+                    <button class="btn btn-wa btn-sm" data-wa-cli="${d.cliente.id}" data-wa-type="deuda" title="Enviar recordatorio por WhatsApp">${ico('message', 13)} WhatsApp</button>
+                    <button class="btn btn-success btn-sm" data-cobrar-cli="${d.cliente.id}">Cobrar</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `<div class="empty-state">Excelente, no hay fiados pendientes.</div>`}
+        </div>
+      </div>
 
       <!-- Progreso Operativo + Actividad Reciente -->
       <div class="grid-2">
@@ -588,10 +681,12 @@
   }
 
   function renderVentas() {
+    const payMap = S.calcSalesPaymentMap(state);
     const filtered = [...state.ventas]
       .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))
       .filter((v) => {
-        if (salesFilterStatus !== 'todos' && v.estadoPago !== salesFilterStatus) return false;
+        const estadoReal = payMap[v.id]?.estadoReal || v.estadoPago;
+        if (salesFilterStatus !== 'todos' && estadoReal !== salesFilterStatus) return false;
         if (salesFilterSearch) {
           const q = salesFilterSearch.toLowerCase();
           const cli = getClientName(v.clienteId).toLowerCase();
@@ -641,7 +736,9 @@
               </tr>
             </thead>
             <tbody>
-              ${filtered.length ? filtered.map((v) => `
+              ${filtered.length ? filtered.map((v) => {
+                const p = payMap[v.id] || { inicial: Number(v.montoPagado) || 0, abonos: 0, pagadoTotal: Number(v.montoPagado) || 0, estadoReal: v.estadoPago };
+                return `
                 <tr>
                   <td>${formatDateShort(v.fecha)}</td>
                   <td>
@@ -651,12 +748,15 @@
                   <td class="text-right font-mono font-bold">${v.cantidad} ${v.unidad === 'kilo' ? 'kg' : v.unidad === 'cisco' ? 'cisco' : v.unidad === 'saco' ? 'sacos' : 'bol.'}</td>
                   <td class="text-right font-mono">${S.formatMoney(v.precioUnitario)}</td>
                   <td class="text-right font-mono font-bold">${S.formatMoney(v.total)}</td>
-                  <td class="text-right font-mono">${S.formatMoney(v.montoPagado)}</td>
+                  <td class="text-right font-mono">
+                    <div class="font-bold">${S.formatMoney(p.pagadoTotal)}</div>
+                    ${p.abonos > 0 ? `<div class="text-muted" style="font-size:11px">${S.formatMoney(p.inicial)} + ${S.formatMoney(p.abonos)} abono</div>` : ''}
+                  </td>
                   <td>${payTag(v.medioPago)}</td>
-                  <td>${statusTag(v.estadoPago)}</td>
+                  <td>${statusTag(p.estadoReal)}</td>
                   <td class="text-right"><button class="btn btn-ghost btn-icon-sm" data-del-venta="${v.id}" title="Eliminar">${ico('trash', 14)}</button></td>
                 </tr>
-              `).join('') : `<tr><td colspan="9" class="empty-state">No hay ventas con estos filtros.</td></tr>`}
+              `; }).join('') : `<tr><td colspan="9" class="empty-state">No hay ventas con estos filtros.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -717,6 +817,7 @@
                     <td class="text-right font-mono">${S.formatMoney(bal.totalVendido)}</td>
                     <td class="text-right font-mono font-bold ${bal.deuda > 0.01 ? 'text-danger' : 'text-success'}">${S.formatMoney(bal.deuda)}</td>
                     <td class="text-right" style="white-space:nowrap">
+                      <button class="btn btn-wa btn-sm" data-wa-cli="${c.id}" data-wa-type="${bal.deuda > 0.01 ? 'deuda' : 'venta'}" title="Mensaje WhatsApp">${ico('message', 13)}</button>
                       ${bal.deuda > 0.01 ? `<button class="btn btn-success btn-sm" data-cobrar-cli="${c.id}">Cobrar</button>` : ''}
                       <button class="btn btn-ghost btn-icon-sm" data-del-cli="${c.id}" title="Eliminar">${ico('trash', 14)}</button>
                     </td>
@@ -1627,6 +1728,66 @@
     });
   }
 
+  function openWhatsAppModal(clienteId, defaultType) {
+    const cli = state.clientes.find((c) => c.id === clienteId);
+    if (!cli) return;
+    const bal = S.calcClientBalance(cli.id, state);
+    const buildMsg = (type) => {
+      if (type === 'venta') {
+        return `Hola ${cli.nombre}, ¿cómo estás? Te escribimos de Carbón Chavín. Esta semana estamos pasando por tu zona con carbón selecto (Algarrobo + Paraguayo) en bolsas de 10 kg. ¿Cuántas bolsas te separamos?`;
+      }
+      return `Hola ${cli.nombre}, ¿qué tal? Te saluda Carbón Chavín. Te recordamos amablemente que tienes un saldo pendiente de ${S.formatMoney(bal.deuda)}. Si deseas puedes yapearnos o coordinar el pago. ¡Gracias!`;
+    };
+
+    const body = `
+      <div class="form-grid">
+        <div class="form-group full">
+          <label class="form-label">Teléfono / WhatsApp de ${esc(cli.nombre)} (9 dígitos Perú)</label>
+          <input class="input" id="mWaTel" placeholder="Ej: 943123456" value="${esc(cli.telefono || '')}" />
+          <span class="form-hint">Si lo escribes ahora, se guardará automáticamente en el cliente.</span>
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Tipo de mensaje</label>
+          <div class="quick-chips" id="waTypeChips">
+            <button type="button" class="quick-chip ${defaultType !== 'venta' ? 'active' : ''}" data-watype="deuda">Recordatorio de deuda</button>
+            <button type="button" class="quick-chip ${defaultType === 'venta' ? 'active' : ''}" data-watype="venta">Aviso de venta / reparto</button>
+          </div>
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Mensaje (puedes editarlo antes de enviar)</label>
+          <textarea class="textarea" id="mWaMsg" style="min-height:110px">${esc(buildMsg(defaultType || 'deuda'))}</textarea>
+        </div>
+      </div>
+    `;
+
+    openModal(`WhatsApp a ${cli.nombre}`, body, `
+      <button class="btn btn-secondary" id="mCancel">Cancelar</button>
+      <button class="btn btn-success" id="mSendWa">${ico('message', 14)} Abrir en WhatsApp</button>
+    `, () => {
+      document.querySelectorAll('#waTypeChips .quick-chip').forEach((chip) => {
+        chip.onclick = () => {
+          document.querySelectorAll('#waTypeChips .quick-chip').forEach((c) => c.classList.remove('active'));
+          chip.classList.add('active');
+          document.getElementById('mWaMsg').value = buildMsg(chip.dataset.watype);
+        };
+      });
+      document.getElementById('mCancel').onclick = closeModal;
+      document.getElementById('mSendWa').onclick = () => {
+        const rawTel = document.getElementById('mWaTel').value.trim();
+        const digits = rawTel.replace(/\D/g, '');
+        if (digits.length < 9) return toast('Ingresa un número de WhatsApp válido (9 dígitos).', true);
+        if (rawTel !== (cli.telefono || '')) {
+          cli.telefono = rawTel;
+          persistAndSync('Teléfono guardado en cliente');
+        }
+        const phoneIntl = digits.startsWith('51') ? digits : '51' + digits;
+        const text = encodeURIComponent(document.getElementById('mWaMsg').value.trim());
+        closeModal();
+        window.open(`https://wa.me/${phoneIntl}?text=${text}`, '_blank');
+      };
+    });
+  }
+
   function openNewProveedorModal() {
     const body = `
       <div class="form-grid">
@@ -1866,6 +2027,7 @@
     const btnAddCobro = document.getElementById('btnAddCobro');
     if (btnAddCobro) btnAddCobro.onclick = () => openNewCobroModal();
     document.querySelectorAll('[data-cobrar-cli]').forEach((b) => { b.onclick = () => openNewCobroModal(b.dataset.cobrarCli); });
+    document.querySelectorAll('[data-wa-cli]').forEach((b) => { b.onclick = () => openWhatsAppModal(b.dataset.waCli, b.dataset.waType); });
     document.querySelectorAll('[data-del-cli]').forEach((b) => {
       b.onclick = () => {
         if (!confirm('¿Eliminar este cliente?')) return;
@@ -2060,6 +2222,13 @@
 
     render();
     if (state.config.scriptUrl) pullFromCloud(true);
+
+    // Auto-sincronizar al volver a abrir la app en Android/iPhone para evitar datos desactualizados
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.config.scriptUrl) {
+        pullFromCloud(true);
+      }
+    });
   }
 
   document.addEventListener('DOMContentLoaded', init);
