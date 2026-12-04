@@ -5,6 +5,9 @@
   const S = window.CarbonStore;
   let state = S.loadState();
   let currentView = 'dashboard';
+  let ventasSubTab = 'ventas';
+  let gastosSubTab = 'gastos';
+  let lotesSubTab = 'lotes';
   let reportPreset = 'mes_actual';
   let reportFrom = '';
   let reportTo = '';
@@ -15,14 +18,10 @@
 
   const VIEW_TITLES = {
     dashboard: 'Inicio',
-    lotes: 'Lotes y Mezcla',
-    ventas: 'Ventas',
-    clientes: 'Clientes y Cobranzas',
-    gastos: 'Gastos y Caja Chica',
-    proveedores: 'Proveedores y Transporte',
-    prestamo: 'Préstamo Bancario',
-    reportes: 'Reportes y Ganancias',
-    config: 'Nube y Ajustes'
+    ventas: 'Ventas y Fiados',
+    gastos: 'Gastos y Deudas',
+    lotes: 'Carbón y Reportes',
+    config: 'Ajustes'
   };
 
   /* ================= ÍCONOS SVG MINIMALISTAS (0 EMOJIS) ================= */
@@ -52,6 +51,7 @@
     printer: '<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
     phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92Z"/>',
     message: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
     check: '<path d="M20 6 9 17l-5-5"/>'
   };
 
@@ -230,10 +230,15 @@
   /* ================= NAVEGACIÓN ================= */
 
   function navigate(view) {
-    currentView = view;
-    document.getElementById('pageTitle').textContent = VIEW_TITLES[view] || 'Carbón Chavín';
-    document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
-    document.querySelectorAll('.mobile-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+    if (view === 'clientes') { currentView = 'ventas'; ventasSubTab = 'clientes'; }
+    else if (view === 'prestamo') { currentView = 'gastos'; gastosSubTab = 'deudas'; }
+    else if (view === 'reportes') { currentView = 'lotes'; lotesSubTab = 'reportes'; }
+    else if (view === 'proveedores') { currentView = 'lotes'; lotesSubTab = 'proveedores'; }
+    else { currentView = view; }
+
+    document.getElementById('pageTitle').textContent = VIEW_TITLES[currentView] || 'Carbón Chavín';
+    document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === currentView));
+    document.querySelectorAll('.mobile-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === currentView));
     document.getElementById('sidebar').classList.remove('open');
     document.getElementById('sidebarOverlay').classList.remove('open');
     render();
@@ -263,13 +268,9 @@
 
     switch (currentView) {
       case 'dashboard': html += renderDashboard(); break;
-      case 'lotes': html += renderLotes(); break;
-      case 'ventas': html += renderVentas(); break;
-      case 'clientes': html += renderClientes(); break;
-      case 'gastos': html += renderGastos(); break;
-      case 'proveedores': html += renderProveedores(); break;
-      case 'prestamo': html += renderPrestamo(); break;
-      case 'reportes': html += renderReportes(); break;
+      case 'ventas': html += renderVentasSection(); break;
+      case 'gastos': html += renderGastosSection(); break;
+      case 'lotes': html += renderLotesSection(); break;
       case 'config': html += renderConfig(); break;
       default: html += renderDashboard();
     }
@@ -285,28 +286,17 @@
     const loteStats = activeLote ? S.calcLoteStats(activeLote, state) : null;
     const mes = getPresetDates('mes_actual');
     const repMes = S.calcPeriodReport(state, mes.from, mes.to);
-    const saldos = S.calcCashBalances(state);
+    const saldos = S.calcOperationCashBalances(state);
     const totalFiados = S.calcTotalReceivables(state);
     const loan = S.calcLoanSummary(state);
-
-    const eqPct = repMes.bolsasEquilibrio > 0
-      ? Math.min(100, (repMes.bolsasVendidas / repMes.bolsasEquilibrio) * 100)
-      : 0;
+    const owner = S.calcOwnerLoanSummary(state);
 
     const payMap = S.calcSalesPaymentMap(state);
 
-    // Datos para gráficos visuales en Inicio
+    // Datos simples para gráficos visuales en Inicio
     const totalFacturadoHist = S.round2(state.ventas.reduce((s, v) => s + (Number(v.total) || 0), 0));
     const totalCobradoHist = S.round2(Math.max(0, totalFacturadoHist - totalFiados));
     const cobradoPct = totalFacturadoHist > 0 ? Math.round((totalCobradoHist / totalFacturadoHist) * 100) : 0;
-
-    // Ventas por cliente (Top 5) para gráfico de barras vertical
-    const ventasPorCliente = state.clientes
-      .map((c) => ({ nombre: c.nombre, total: S.calcClientBalance(c.id, state).totalVendido }))
-      .filter((x) => x.total > 0)
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 5);
-    const maxCliVenta = ventasPorCliente.length ? ventasPorCliente[0].total : 1;
 
     // Lista de deudores ordenados por mayor deuda + días desde última venta pendiente
     const hoyMs = Date.now();
@@ -321,7 +311,7 @@
       .filter((d) => d.deuda > 0.01)
       .sort((a, b) => b.deuda - a.deuda);
 
-    // Feed unificado (ventas y gastos recientes) al estilo app fintech nativa
+    // Feed unificado (ventas y gastos recientes)
     const feedItems = [
       ...state.ventas.map((v) => ({
         kind: 'venta',
@@ -343,18 +333,18 @@
       }))
     ]
       .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))
-      .slice(0, 7);
+      .slice(0, 6);
 
     return `
-      <!-- Hero Fintech Balance Card -->
+      <!-- Hero Fintech Balance Card (Caja Operativa Real, sin -42,000) -->
       <section class="hero-card">
         <div class="hero-top">
           <div>
-            <div class="hero-label">Saldo disponible total (Caja y billeteras)</div>
+            <div class="hero-label">Dinero ingresado en caja (Cobrado menos gastos diarios)</div>
             <div class="hero-balance">${S.formatMoney(saldos.Total)}</div>
           </div>
           <div class="hero-pill-meta">
-            ${loteStats ? `${S.formatNumber(loteStats.bolsasDisponibles)} bolsas en stock` : 'Sin lote activo'}
+            ${loteStats ? `Quedan ~${S.formatNumber(loteStats.bolsasDisponibles)} bolsas` : 'Sin lote activo'}
           </div>
         </div>
 
@@ -417,130 +407,134 @@
       <!-- Franja Segmentada de Indicadores Clave -->
       <section class="metrics-strip">
         <div class="metric-cell">
-          <span class="metric-label">Ganancia neta (Mes)</span>
-          <span class="metric-val ${repMes.gananciaNeta >= 0 ? 'text-success' : 'text-danger'}">${S.formatMoney(repMes.gananciaNeta)}</span>
-          <span class="metric-sub">${repMes.bolsasVendidas} bolsas · ${S.formatMoney(repMes.ventasFacturadas)}</span>
+          <span class="metric-label">Ganancia de lo vendido (Lote)</span>
+          <span class="metric-val ${loteStats && loteStats.utilidadBruta >= 0 ? 'text-success' : 'text-danger'}">${loteStats ? S.formatMoney(loteStats.utilidadBruta) : 'S/ 0.00'}</span>
+          <span class="metric-sub">Solo de lo ya vendido · Mes: ${S.formatMoney(repMes.gananciaNeta)}</span>
         </div>
         <div class="metric-cell">
-          <span class="metric-label">Costo real / bolsa</span>
-          <span class="metric-val">${loteStats ? S.formatMoney(loteStats.costoPorBolsa) : 'S/ 0.00'}</span>
-          <span class="metric-sub">${loteStats ? `Merma est. ${loteStats.mermaPct.toFixed(0)}%` : 'Sin lote'}</span>
-        </div>
-        <div class="metric-cell">
-          <span class="metric-label">Por cobrar (Fiados)</span>
+          <span class="metric-label">Te deben (Fiados)</span>
           <span class="metric-val ${totalFiados > 0 ? 'text-danger' : 'text-success'}">${S.formatMoney(totalFiados)}</span>
-          <span class="metric-sub">${state.clientes.filter((c) => S.calcClientBalance(c.id, state).deuda > 0.01).length} cliente(s) pendientes</span>
+          <span class="metric-sub">${deudoresList.length} cliente(s) por cobrar</span>
         </div>
         <div class="metric-cell">
-          <span class="metric-label">Préstamo bancario</span>
-          <span class="metric-val">${loan.activo ? `${loan.pagadas} / ${loan.totalCuotas}` : 'Sin activo'}</span>
-          <span class="metric-sub">${loan.activo ? `Cuota ${S.formatMoney(loan.cuotaMensual)} · día ${loan.diaVencimiento}` : 'Configurar en Préstamo'}</span>
+          <span class="metric-label">Por devolverte a ti</span>
+          <span class="metric-val text-danger">${S.formatMoney(owner.pendiente)}</span>
+          <span class="metric-sub">De S/ ${S.formatNumber(owner.prestado)} prestados (ya -${S.formatMoney(owner.devuelto)})</span>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">Banco + Alquiler / mes</span>
+          <span class="metric-val">${S.formatMoney((loan.activo ? loan.cuotaMensual : 0) + (state.config.alquilerMensual || 0))}</span>
+          <span class="metric-sub">${loan.activo ? `Banco S/ ${loan.cuotaMensual} (día ${loan.diaVencimiento})` : 'Sin banco'} · Alq. S/ ${state.config.alquilerMensual || 0}</span>
         </div>
       </section>
 
-      <!-- Gráficos Visuales + Cuentas por Cobrar -->
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <div class="card-title">Ventas por cliente y cobranza</div>
-              <div class="card-subtitle">Total facturado: ${S.formatMoney(totalFacturadoHist)} · Cobrado: ${cobradoPct}%</div>
-            </div>
-            <button class="btn btn-ghost btn-sm" data-goto="reportes">Ver reportes</button>
-          </div>
-          <div class="split-bar" style="margin-bottom:8px">
-            <div class="split-seg-in" style="width:${cobradoPct}%"></div>
-            <div class="split-seg-out" style="width:${100 - cobradoPct}%"></div>
-          </div>
-          <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted); margin-bottom:10px">
-            <span>Cobrado: <strong class="text-success">${S.formatMoney(totalCobradoHist)}</strong></span>
-            <span>Por cobrar: <strong class="text-danger">${S.formatMoney(totalFiados)}</strong></span>
-          </div>
-          ${ventasPorCliente.length ? `
-            <div class="vchart">
-              ${ventasPorCliente.map((vc) => {
-                const hPct = Math.max(8, Math.round((vc.total / maxCliVenta) * 100));
-                return `
-                  <div class="vchart-col">
-                    <div class="vchart-val">S/${Math.round(vc.total)}</div>
-                    <div class="vchart-bar-wrap"><div class="vchart-bar" style="height:${hPct}%"></div></div>
-                    <div class="vchart-lbl" title="${esc(vc.nombre)}">${esc(vc.nombre)}</div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          ` : `<div class="empty-state">Registra ventas para ver el gráfico.</div>`}
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <div class="card-title">Cuentas por cobrar (Deudores)</div>
-              <div class="card-subtitle">${deudoresList.length ? `${deudoresList.length} cliente(s) con saldo pendiente` : 'Todos al día'}</div>
-            </div>
-            <button class="btn btn-ghost btn-sm" data-goto="clientes">Ver directorio</button>
-          </div>
-          ${deudoresList.length ? `
-            <div>
-              ${deudoresList.map((d) => `
-                <div class="debtor-row">
-                  <div style="min-width:0">
-                    <div class="font-bold" style="font-size:13.5px">${esc(d.cliente.nombre)}</div>
-                    <div class="text-muted" style="font-size:12px">
-                      Debe <strong class="text-danger font-mono">${S.formatMoney(d.deuda)}</strong>
-                      ${d.dias >= 10 ? ` · <span class="status-tag warning">${d.dias} días</span>` : d.dias > 0 ? ` · hace ${d.dias}d` : ''}
-                    </div>
-                  </div>
-                  <div style="display:flex; gap:6px; flex-shrink:0">
-                    <button class="btn btn-wa btn-sm" data-wa-cli="${d.cliente.id}" data-wa-type="deuda" title="Enviar recordatorio por WhatsApp">${ico('message', 13)} WhatsApp</button>
-                    <button class="btn btn-success btn-sm" data-cobrar-cli="${d.cliente.id}">Cobrar</button>
-                  </div>
-                </div>
-              `).join('')}
-            </div>
-          ` : `<div class="empty-state">Excelente, no hay fiados pendientes.</div>`}
-        </div>
-      </div>
-
-      <!-- Progreso Operativo + Actividad Reciente -->
+      <!-- 2 Gráficos Simples + Cuentas por Cobrar -->
       <div class="grid-2">
         <div style="display:flex; flex-direction:column; gap:16px">
+          <!-- Gráfico Simple 1: Cobrado vs. Por Cobrar -->
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">Meta fija del mes</div>
-                <div class="card-subtitle">Bolsas para cubrir alquiler y cuota del banco</div>
+                <div class="card-title">Cobrado vs. Te deben</div>
+                <div class="card-subtitle">Total vendido hasta hoy: ${S.formatMoney(totalFacturadoHist)}</div>
               </div>
-              <span class="status-tag ${eqPct >= 100 ? 'success' : 'neutral'}">${eqPct.toFixed(0)}%</span>
+              <span class="status-tag ${cobradoPct >= 70 ? 'success' : 'warning'}">${cobradoPct}% cobrado</span>
             </div>
-            <div class="progress-track" style="margin-bottom:10px">
-              <div class="progress-fill ${eqPct >= 100 ? 'success' : ''}" style="width:${eqPct}%"></div>
+            <div class="split-bar" style="height:14px; margin-bottom:10px">
+              <div class="split-seg-in" style="width:${cobradoPct}%"></div>
+              <div class="split-seg-out" style="width:${100 - cobradoPct}%"></div>
             </div>
-            <div style="display:flex; justify-content:space-between; font-size:12.5px; color:var(--text-muted)">
-              <span>Vendidas: <strong style="color:var(--text)">${repMes.bolsasVendidas} bolsas</strong></span>
-              <span>Meta: <strong style="color:var(--text)">${repMes.bolsasEquilibrio} bolsas</strong></span>
+            <div style="display:flex; justify-content:space-between; font-size:13px">
+              <span>Ya cobraste: <strong class="text-success">${S.formatMoney(totalCobradoHist)}</strong></span>
+              <span>Te deben: <strong class="text-danger">${S.formatMoney(totalFiados)}</strong></span>
             </div>
           </div>
 
+          <!-- Gráfico Simple 2: Avance del Lote -->
           <div class="card">
             <div class="card-header">
               <div>
-                <div class="card-title">${activeLote ? esc(activeLote.nombre) : 'Sin lote activo'}</div>
-                <div class="card-subtitle">Avance de la mezcla actual</div>
+                <div class="card-title">Avance del carbón en almacén</div>
+                <div class="card-subtitle">${activeLote ? esc(activeLote.nombre) : 'Sin lote activo'}</div>
               </div>
-              <button class="btn btn-ghost btn-sm" data-goto="lotes">Ver detalle</button>
+              <span class="status-tag neutral">${loteStats ? loteStats.avancePct.toFixed(0) : 0}% vendido</span>
             </div>
             ${loteStats ? `
-              <div class="progress-track" style="margin-bottom:10px">
+              <div class="progress-track" style="height:14px; margin-bottom:10px">
                 <div class="progress-fill" style="width:${loteStats.avancePct}%"></div>
               </div>
-              <div style="display:flex; justify-content:space-between; font-size:12.5px; color:var(--text-muted)">
-                <span>${S.formatNumber(loteStats.kilosBueno)} kg Bueno + ${S.formatNumber(loteStats.kilosRegular)} kg Reg.</span>
-                <span>Utilidad: <strong class="${loteStats.utilidadBruta >= 0 ? 'text-success' : 'text-danger'}">${S.formatMoney(loteStats.utilidadBruta)}</strong></span>
+              <div style="display:flex; justify-content:space-between; font-size:13px">
+                <span>Vendidas: <strong>${loteStats.bolsasVendidas} bolsas</strong> (+ ${S.formatNumber(loteStats.kilosVendidosPorPeso)} kg)</span>
+                <span>Quedan: <strong style="color:var(--brand)">~${S.formatNumber(loteStats.bolsasDisponibles)} bolsas</strong></span>
               </div>
-            ` : `<div class="text-muted">Crea un lote en la sección Lotes y Mezcla.</div>`}
+            ` : `<div class="text-muted">Crea un lote en Carbón y Reportes.</div>`}
+          </div>
+
+          <!-- Deudas por Pagar (Banco + Capital del Dueño) -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Deudas y pagos pendientes</div>
+                <div class="card-subtitle">Compromisos fijos y devolución de tu préstamo</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" data-goto="prestamo">Gestionar</button>
+            </div>
+            <div class="debtor-row">
+              <div>
+                <div class="font-bold">Tu préstamo al negocio (Paraguayo)</div>
+                <div class="text-muted" style="font-size:12px">Prestado ${S.formatMoney(owner.prestado)} · Ya recuperado ${S.formatMoney(owner.devuelto)}</div>
+              </div>
+              <div class="font-mono font-bold text-danger">${S.formatMoney(owner.pendiente)}</div>
+            </div>
+            ${loan.activo ? `
+              <div class="debtor-row">
+                <div>
+                  <div class="font-bold">${esc(loan.banco)}</div>
+                  <div class="text-muted" style="font-size:12px">Cuota ${loan.pagadas + 1} de ${loan.totalCuotas} · Vence el día ${loan.diaVencimiento}</div>
+                </div>
+                <div class="font-mono font-bold">${S.formatMoney(loan.cuotaMensual)}/mes</div>
+              </div>
+            ` : ''}
+            <div class="debtor-row">
+              <div>
+                <div class="font-bold">Alquiler de almacén</div>
+                <div class="text-muted" style="font-size:12px">Pago mensual fijo</div>
+              </div>
+              <div class="font-mono font-bold">${S.formatMoney(state.config.alquilerMensual || 0)}/mes</div>
+            </div>
           </div>
         </div>
+
+        <div style="display:flex; flex-direction:column; gap:16px">
+          <!-- Lista de Deudores con WhatsApp + Cobrar -->
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Quiénes te deben (Fiados)</div>
+                <div class="card-subtitle">${deudoresList.length ? `${deudoresList.length} cliente(s) con saldo` : 'Todos al día'}</div>
+              </div>
+              <button class="btn btn-ghost btn-sm" data-goto="clientes">Ver todos</button>
+            </div>
+            ${deudoresList.length ? `
+              <div>
+                ${deudoresList.map((d) => `
+                  <div class="debtor-row">
+                    <div style="min-width:0">
+                      <div class="font-bold" style="font-size:13.5px">${esc(d.cliente.nombre)}</div>
+                      <div class="text-muted" style="font-size:12px">
+                        Debe <strong class="text-danger font-mono">${S.formatMoney(d.deuda)}</strong>
+                        ${d.dias >= 10 ? ` · <span class="status-tag warning">${d.dias} días</span>` : d.dias > 0 ? ` · hace ${d.dias}d` : ''}
+                      </div>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-shrink:0">
+                      <button class="btn btn-wa btn-sm" data-wa-cli="${d.cliente.id}" data-wa-type="deuda" title="Enviar recordatorio por WhatsApp">${ico('message', 13)} WhatsApp</button>
+                      <button class="btn btn-success btn-sm" data-cobrar-cli="${d.cliente.id}">Cobrar</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `<div class="empty-state">Excelente, no hay fiados pendientes.</div>`}
+          </div>
 
         <!-- Feed de Actividad Reciente (Estilo App Bancaria / POS) -->
         <div class="card">
@@ -575,7 +569,39 @@
             </div>
           ` : `<div class="empty-state">Aún no hay movimientos registrados.</div>`}
         </div>
+        </div>
       </div>
+    `;
+  }
+
+  function renderVentasSection() {
+    return `
+      <div class="subtabs no-print">
+        <button class="subtab-btn ${ventasSubTab === 'ventas' ? 'active' : ''}" data-subtab="ventas:ventas">Lista de Ventas</button>
+        <button class="subtab-btn ${ventasSubTab === 'clientes' ? 'active' : ''}" data-subtab="ventas:clientes">Clientes, Fiados y Abonos</button>
+      </div>
+      ${ventasSubTab === 'clientes' ? renderClientes() : renderVentas()}
+    `;
+  }
+
+  function renderGastosSection() {
+    return `
+      <div class="subtabs no-print">
+        <button class="subtab-btn ${gastosSubTab === 'gastos' ? 'active' : ''}" data-subtab="gastos:gastos">Gastos y Caja Chica</button>
+        <button class="subtab-btn ${gastosSubTab === 'deudas' ? 'active' : ''}" data-subtab="gastos:deudas">Banco y Tu Préstamo</button>
+      </div>
+      ${gastosSubTab === 'deudas' ? renderPrestamo() : renderGastos()}
+    `;
+  }
+
+  function renderLotesSection() {
+    return `
+      <div class="subtabs no-print">
+        <button class="subtab-btn ${lotesSubTab === 'lotes' ? 'active' : ''}" data-subtab="lotes:lotes">Lotes y Compras</button>
+        <button class="subtab-btn ${lotesSubTab === 'reportes' ? 'active' : ''}" data-subtab="lotes:reportes">Reportes de Ganancia</button>
+        <button class="subtab-btn ${lotesSubTab === 'proveedores' ? 'active' : ''}" data-subtab="lotes:proveedores">Proveedores</button>
+      </div>
+      ${lotesSubTab === 'reportes' ? renderReportes() : lotesSubTab === 'proveedores' ? renderProveedores() : renderLotes()}
     `;
   }
 
@@ -758,7 +784,10 @@
                   </td>
                   <td>${payTag(v.medioPago)}</td>
                   <td>${statusTag(p.estadoReal)}</td>
-                  <td class="text-right"><button class="btn btn-ghost btn-icon-sm" data-del-venta="${v.id}" title="Eliminar">${ico('trash', 14)}</button></td>
+                  <td class="text-right" style="white-space:nowrap">
+                    <button class="btn btn-ghost btn-icon-sm" data-edit-venta="${v.id}" title="Editar venta">${ico('edit', 14)}</button>
+                    <button class="btn btn-ghost btn-icon-sm" data-del-venta="${v.id}" title="Eliminar">${ico('trash', 14)}</button>
+                  </td>
                 </tr>
               `; }).join('') : `<tr><td colspan="9" class="empty-state">No hay ventas con estos filtros.</td></tr>`}
             </tbody>
@@ -1311,6 +1340,31 @@
       </div>
 
       <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Historial de Ediciones (Auditoría)</div>
+            <div class="card-subtitle">Registro de cambios realizados en ventas para evitar errores o pérdidas</div>
+          </div>
+        </div>
+        ${(state.historialEdiciones || []).length ? `
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha / Hora</th><th>Registro</th><th>Cambios realizados</th></tr></thead>
+              <tbody>
+                ${[...state.historialEdiciones].reverse().slice(0, 30).map((h) => `
+                  <tr>
+                    <td class="text-muted" style="white-space:nowrap; font-size:12px">${esc(h.fechaHora)}</td>
+                    <td class="font-bold">${esc(h.registro)}</td>
+                    <td style="font-size:12.5px">${esc(h.cambios)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="empty-state">Aún no se ha editado ninguna venta. Cuando edites una venta aparecerá aquí el registro de antes y después.</div>`}
+      </div>
+
+      <div class="card">
         <div class="card-header"><div class="card-title">Respaldo y Datos Locales</div></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap">
           <button class="btn btn-secondary" id="btnBackupJson">${ico('download', 14)} Descargar Respaldo</button>
@@ -1326,6 +1380,134 @@
   }
 
   /* ================= MODALES ================= */
+
+  function openEditVentaModal(ventaId) {
+    const v = state.ventas.find((x) => x.id === ventaId);
+    if (!v) return;
+    const body = `
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">Fecha</label>
+          <input type="date" class="input" id="mEVFecha" value="${esc(v.fecha || S.todayISO())}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Cliente</label>
+          <select class="select" id="mEVCliente">
+            ${state.clientes.map((c) => `<option value="${c.id}" ${c.id === v.clienteId ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Presentación</label>
+          <select class="select" id="mEVUnidad">
+            <option value="bolsa_10kg" ${v.unidad === 'bolsa_10kg' || !v.unidad ? 'selected' : ''}>Bolsas de 10 kg</option>
+            <option value="kilo" ${v.unidad === 'kilo' ? 'selected' : ''}>Sacos por Kilo</option>
+            <option value="cisco" ${v.unidad === 'cisco' ? 'selected' : ''}>Polvillo / Cisco</option>
+            <option value="saco" ${v.unidad === 'saco' ? 'selected' : ''}>Sacos por unidad</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Cantidad</label>
+          <input type="number" step="0.1" min="0.1" class="input" id="mEVCant" value="${v.cantidad}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Precio Unitario (S/)</label>
+          <input type="number" step="0.01" min="0" class="input" id="mEVPrecio" value="${v.precioUnitario}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Medio de Pago</label>
+          <select class="select" id="mEVMedio">
+            ${S.MEDIOS_PAGO.map((m) => `<option value="${m}" ${m === v.medioPago ? 'selected' : ''}>${m}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Estado de Pago inicial</label>
+          <select class="select" id="mEVEstado">
+            <option value="pagado" ${v.estadoPago === 'pagado' ? 'selected' : ''}>Pagado completo</option>
+            <option value="parcial" ${v.estadoPago === 'parcial' ? 'selected' : ''}>Abono parcial</option>
+            <option value="fiado" ${v.estadoPago === 'fiado' ? 'selected' : ''}>Fiado completo</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Pagado al momento de venta (S/)</label>
+          <input type="number" step="0.01" min="0" class="input" id="mEVPagado" value="${v.montoPagado}" />
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Notas</label>
+          <input class="input" id="mEVNotas" value="${esc(v.notas || '')}" />
+        </div>
+      </div>
+      <div class="form-preview" id="mEVPreview"></div>
+    `;
+
+    openModal(`Editar Venta — ${getClientName(v.clienteId)}`, body, `
+      <button class="btn btn-secondary" id="mCancel">Cancelar</button>
+      <button class="btn btn-primary" id="mSaveEditVenta">Guardar Cambios</button>
+    `, () => {
+      const upd = () => {
+        const cant = Number(document.getElementById('mEVCant').value) || 0;
+        const precio = Number(document.getElementById('mEVPrecio').value) || 0;
+        const tot = S.round2(cant * precio);
+        document.getElementById('mEVPreview').innerHTML = `<div>Nuevo Total: <strong class="font-mono">${S.formatMoney(tot)}</strong></div>`;
+      };
+      ['mEVCant', 'mEVPrecio'].forEach((id) => document.getElementById(id).addEventListener('input', upd));
+      document.getElementById('mEVEstado').addEventListener('change', (e) => {
+        const cant = Number(document.getElementById('mEVCant').value) || 0;
+        const precio = Number(document.getElementById('mEVPrecio').value) || 0;
+        const tot = S.round2(cant * precio);
+        if (e.target.value === 'pagado') document.getElementById('mEVPagado').value = tot;
+        if (e.target.value === 'fiado') document.getElementById('mEVPagado').value = 0;
+      });
+      upd();
+
+      document.getElementById('mCancel').onclick = closeModal;
+      document.getElementById('mSaveEditVenta').onclick = () => {
+        const newFecha = document.getElementById('mEVFecha').value || v.fecha;
+        const newCli = document.getElementById('mEVCliente').value;
+        const newUnidad = document.getElementById('mEVUnidad').value;
+        const newCant = Number(document.getElementById('mEVCant').value) || 0;
+        const newPrecio = Number(document.getElementById('mEVPrecio').value) || 0;
+        if (newCant <= 0) return toast('La cantidad debe ser mayor a 0.', true);
+        const newTotal = S.round2(newCant * newPrecio);
+        const newMedio = document.getElementById('mEVMedio').value;
+        const newEstado = document.getElementById('mEVEstado').value;
+        let newPagado = S.round2(document.getElementById('mEVPagado').value);
+        if (newEstado === 'pagado') newPagado = newTotal;
+        if (newEstado === 'fiado') newPagado = 0;
+        const newNotas = document.getElementById('mEVNotas').value.trim();
+
+        const diffs = [];
+        if (v.cantidad !== newCant) diffs.push(`Cant: ${v.cantidad} → ${newCant}`);
+        if (v.precioUnitario !== newPrecio) diffs.push(`Precio: S/${v.precioUnitario} → S/${newPrecio}`);
+        if (v.total !== newTotal) diffs.push(`Total: S/${v.total} → S/${newTotal}`);
+        if (v.montoPagado !== newPagado) diffs.push(`Pagado: S/${v.montoPagado} → S/${newPagado}`);
+        if (v.clienteId !== newCli) diffs.push(`Cliente: ${getClientName(v.clienteId)} → ${getClientName(newCli)}`);
+        if (v.fecha !== newFecha) diffs.push(`Fecha: ${v.fecha} → ${newFecha}`);
+        if (v.estadoPago !== newEstado) diffs.push(`Estado: ${v.estadoPago} → ${newEstado}`);
+
+        v.fecha = newFecha;
+        v.clienteId = newCli;
+        v.unidad = newUnidad;
+        v.cantidad = newCant;
+        v.precioUnitario = newPrecio;
+        v.total = newTotal;
+        v.medioPago = newMedio;
+        v.estadoPago = newEstado;
+        v.montoPagado = Math.min(newTotal, newPagado);
+        v.notas = newNotas;
+
+        if (!Array.isArray(state.historialEdiciones)) state.historialEdiciones = [];
+        state.historialEdiciones.push({
+          id: S.uid('hist'),
+          fechaHora: new Date().toLocaleString('es-PE'),
+          registro: `Venta ${getClientName(newCli)} (${newFecha})`,
+          cambios: diffs.length ? diffs.join(' · ') : 'Actualización de notas/medio de pago'
+        });
+
+        closeModal();
+        persistAndSync('Venta actualizada y registrada en historial');
+      };
+    });
+  }
 
   function openNewVentaModal() {
     const activeLote = S.getActiveLote(state);
@@ -2150,6 +2332,16 @@
       };
     }
 
+    document.querySelectorAll('[data-subtab]').forEach((b) => {
+      b.onclick = () => {
+        const [sec, tab] = b.dataset.subtab.split(':');
+        if (sec === 'ventas') ventasSubTab = tab;
+        if (sec === 'gastos') gastosSubTab = tab;
+        if (sec === 'lotes') lotesSubTab = tab;
+        render();
+      };
+    });
+
     document.querySelectorAll('[data-goto]').forEach((b) => { b.onclick = () => navigate(b.dataset.goto); });
 
     const qaVenta = document.getElementById('qaVenta');
@@ -2199,6 +2391,9 @@
     if (salesSearch) salesSearch.oninput = (e) => { salesFilterSearch = e.target.value; render(); };
     const salesStatus = document.getElementById('salesStatus');
     if (salesStatus) salesStatus.onchange = (e) => { salesFilterStatus = e.target.value; render(); };
+    document.querySelectorAll('[data-edit-venta]').forEach((b) => {
+      b.onclick = () => openEditVentaModal(b.dataset.editVenta);
+    });
     document.querySelectorAll('[data-del-venta]').forEach((b) => {
       b.onclick = () => {
         if (!confirm('¿Eliminar esta venta?')) return;
