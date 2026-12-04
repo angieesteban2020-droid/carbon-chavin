@@ -340,6 +340,8 @@
     });
     (merged.ventas || []).forEach((v) => {
       ['cantidad', 'precioUnitario', 'total', 'montoPagado'].forEach((f) => { v[f] = toNum(v[f]); });
+      if (v.cantidad > 0 && v.precioUnitario > 0 && v.total === 0) v.total = round2(v.cantidad * v.precioUnitario);
+      if (v.cantidad > 0 && v.total > 0 && v.precioUnitario === 0) v.precioUnitario = round2(v.total / v.cantidad);
     });
     (merged.cobros || []).forEach((cb) => { cb.monto = toNum(cb.monto); });
     (merged.gastos || []).forEach((g) => { g.monto = toNum(g.monto); });
