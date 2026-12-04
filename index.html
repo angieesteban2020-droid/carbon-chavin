@@ -31,47 +31,27 @@
       </div>
 
       <nav class="sidebar-nav" id="sidebarNav">
-        <div class="nav-section-label">Operación</div>
+        <div class="nav-section-label">Menú Principal</div>
         <button class="nav-item active" data-view="dashboard">
           <span class="nav-icon" data-ico="home"></span>
           <span>Inicio</span>
         </button>
         <button class="nav-item" data-view="ventas">
           <span class="nav-icon" data-ico="bag"></span>
-          <span>Ventas</span>
+          <span>Ventas y Fiados</span>
+          <span class="nav-badge" id="badgeFiados" style="display:none">0</span>
+        </button>
+        <button class="nav-item" data-view="gastos">
+          <span class="nav-icon" data-ico="receipt"></span>
+          <span>Gastos y Deudas</span>
         </button>
         <button class="nav-item" data-view="lotes">
           <span class="nav-icon" data-ico="layers"></span>
-          <span>Lotes y Mezcla</span>
+          <span>Carbón y Reportes</span>
         </button>
-        <button class="nav-item" data-view="clientes">
-          <span class="nav-icon" data-ico="users"></span>
-          <span>Clientes</span>
-          <span class="nav-badge" id="badgeFiados" style="display:none">0</span>
-        </button>
-
-        <div class="nav-section-label">Finanzas</div>
-        <button class="nav-item" data-view="gastos">
-          <span class="nav-icon" data-ico="receipt"></span>
-          <span>Gastos y Caja</span>
-        </button>
-        <button class="nav-item" data-view="proveedores">
-          <span class="nav-icon" data-ico="truck"></span>
-          <span>Proveedores</span>
-        </button>
-        <button class="nav-item" data-view="prestamo">
-          <span class="nav-icon" data-ico="bank"></span>
-          <span>Préstamo</span>
-        </button>
-        <button class="nav-item" data-view="reportes">
-          <span class="nav-icon" data-ico="chart"></span>
-          <span>Reportes</span>
-        </button>
-
-        <div class="nav-section-label">Sistema</div>
         <button class="nav-item" data-view="config">
           <span class="nav-icon" data-ico="settings"></span>
-          <span>Nube y Ajustes</span>
+          <span>Ajustes</span>
         </button>
       </nav>
 
@@ -113,7 +93,7 @@
       <main class="content-wrap" id="appContent"></main>
     </div>
 
-    <!-- Barra Inferior Nativa (Móvil) -->
+    <!-- Barra Inferior Nativa (Móvil — 5 pestañas exactas) -->
     <nav class="mobile-nav" id="mobileNav">
       <button class="mobile-nav-btn active" data-view="dashboard">
         <span class="m-ico" data-ico="home"></span><span>Inicio</span>
@@ -125,10 +105,10 @@
         <span class="m-ico" data-ico="receipt"></span><span>Gastos</span>
       </button>
       <button class="mobile-nav-btn" data-view="lotes">
-        <span class="m-ico" data-ico="layers"></span><span>Lotes</span>
+        <span class="m-ico" data-ico="layers"></span><span>Carbón</span>
       </button>
-      <button class="mobile-nav-btn" data-view="reportes">
-        <span class="m-ico" data-ico="chart"></span><span>Reportes</span>
+      <button class="mobile-nav-btn" data-view="config">
+        <span class="m-ico" data-ico="settings"></span><span>Ajustes</span>
       </button>
     </nav>
   </div>
