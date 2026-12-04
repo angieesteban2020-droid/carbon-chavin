@@ -1,4 +1,4 @@
-const CACHE_NAME = 'carbon-chavin-v8';
+const CACHE_NAME = 'carbon-chavin-v9';
 const ASSETS = [
   './',
   './index.html',
