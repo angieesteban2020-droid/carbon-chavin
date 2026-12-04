@@ -375,6 +375,10 @@
             <span class="hero-ch-name"><span class="pay-dot transferencia"></span>Transf.</span>
             <span class="hero-ch-val">${S.formatMoney(saldos.Transferencia)}</span>
           </div>
+          <div class="hero-channel">
+            <span class="hero-ch-name"><span class="pay-dot" style="background:#f59e0b"></span>Caja Chica</span>
+            <span class="hero-ch-val">${S.formatMoney(saldos['Caja Chica'])}</span>
+          </div>
         </div>
       </section>
 
@@ -851,6 +855,58 @@
           </div>
         </div>
       ` : ''}
+
+      <!-- Capital Prestado por el Dueño (S/ 7,000 Paraguayo) -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Capital Prestado por el Dueño (Recuperación)</div>
+            <div class="card-subtitle">Se descuenta de Caja al devolverte, pero NO altera la ganancia real del carbón</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap">
+            <button class="btn btn-secondary" id="btnConfigOwnerLoan">${ico('settings', 15)} Ajustar Prestado</button>
+            <button class="btn btn-primary" id="btnAddOwnerDev">${ico('plus', 15)} Registrar Devolución / Retiro</button>
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:14px">
+          <div class="stat-tile">
+            <div class="stat-tile-label">Capital Prestado al Negocio</div>
+            <div class="stat-tile-val">${S.formatMoney(owner.prestado)}</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label">Ya Recuperado / Descontado</div>
+            <div class="stat-tile-val text-success">${S.formatMoney(owner.devuelto)}</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label">Falta por Devolverte</div>
+            <div class="stat-tile-val text-danger">${S.formatMoney(owner.pendiente)}</div>
+          </div>
+        </div>
+
+        <div class="progress-track" style="margin-bottom:14px">
+          <div class="progress-fill success" style="width:${owner.avancePct}%"></div>
+        </div>
+
+        ${devs.length ? `
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Concepto (ej. Terreno, Gastos, Efectivo)</th><th>Medio</th><th class="text-right">Monto</th><th></th></tr></thead>
+              <tbody>
+                ${devs.map((d) => `
+                  <tr>
+                    <td>${formatDateShort(d.fecha)}</td>
+                    <td class="font-bold">${esc(d.concepto)}</td>
+                    <td>${payTag(d.medioPago)}</td>
+                    <td class="text-right font-mono font-bold text-success">${S.formatMoney(d.monto)}</td>
+                    <td class="text-right"><button class="btn btn-ghost btn-icon-sm" data-del-dev="${d.id}">${ico('trash', 14)}</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="empty-state">Registra aquí los S/ 2,000 del terreno y los S/ 500 de gastos que ya tomaste a cuenta de tus S/ 7,000.</div>`}
+      </div>
     `;
   }
 
@@ -950,7 +1006,9 @@
 
   function renderPrestamo() {
     const loan = S.calcLoanSummary(state);
+    const owner = S.calcOwnerLoanSummary(state);
     const cuotas = [...state.cuotasPrestamo].sort((a, b) => (b.numero || 0) - (a.numero || 0));
+    const devs = [...(state.devolucionesDueno || [])].sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
 
     return `
       <div class="card">
@@ -1018,6 +1076,58 @@
           </div>
         </div>
       ` : ''}
+
+      <!-- Capital Prestado por el Dueño (S/ 7,000 Paraguayo) -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Capital Prestado por el Dueño (Recuperación)</div>
+            <div class="card-subtitle">Se descuenta de Caja al devolverte, pero NO altera la ganancia real del carbón</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap">
+            <button class="btn btn-secondary" id="btnConfigOwnerLoan">${ico('settings', 15)} Ajustar Prestado</button>
+            <button class="btn btn-primary" id="btnAddOwnerDev">${ico('plus', 15)} Registrar Devolución / Retiro</button>
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:14px">
+          <div class="stat-tile">
+            <div class="stat-tile-label">Capital Prestado al Negocio</div>
+            <div class="stat-tile-val">${S.formatMoney(owner.prestado)}</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label">Ya Recuperado / Descontado</div>
+            <div class="stat-tile-val text-success">${S.formatMoney(owner.devuelto)}</div>
+          </div>
+          <div class="stat-tile">
+            <div class="stat-tile-label">Falta por Devolverte</div>
+            <div class="stat-tile-val text-danger">${S.formatMoney(owner.pendiente)}</div>
+          </div>
+        </div>
+
+        <div class="progress-track" style="margin-bottom:14px">
+          <div class="progress-fill success" style="width:${owner.avancePct}%"></div>
+        </div>
+
+        ${devs.length ? `
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Fecha</th><th>Concepto (ej. Terreno, Gastos, Efectivo)</th><th>Medio</th><th class="text-right">Monto</th><th></th></tr></thead>
+              <tbody>
+                ${devs.map((d) => `
+                  <tr>
+                    <td>${formatDateShort(d.fecha)}</td>
+                    <td class="font-bold">${esc(d.concepto)}</td>
+                    <td>${payTag(d.medioPago)}</td>
+                    <td class="text-right font-mono font-bold text-success">${S.formatMoney(d.monto)}</td>
+                    <td class="text-right"><button class="btn btn-ghost btn-icon-sm" data-del-dev="${d.id}">${ico('trash', 14)}</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        ` : `<div class="empty-state">Registra aquí los S/ 2,000 del terreno y los S/ 500 de gastos que ya tomaste a cuenta de tus S/ 7,000.</div>`}
+      </div>
     `;
   }
 
@@ -1421,10 +1531,10 @@
           <input class="input" id="mGResp" value="Esposo" />
         </div>
         <div class="form-group">
-          <label class="form-label">Vincular a Lote</label>
+          <label class="form-label">¿Es compra directa de carbón? (Dejar en "No" para gastos diarios)</label>
           <select class="select" id="mGLote">
-            <option value="">No (Gasto operativo / Caja chica)</option>
-            ${state.lotes.filter((l) => l.estado === 'activo').map((l) => `<option value="${l.id}">${esc(l.nombre)}</option>`).join('')}
+            <option value="">No — Gasto aparte / Caja chica (Recomendado)</option>
+            ${state.lotes.filter((l) => l.estado === 'activo').map((l) => `<option value="${l.id}">Sí — Sumar al costo de ${esc(l.nombre)}</option>`).join('')}
           </select>
         </div>
       </div>
@@ -1835,6 +1945,81 @@
     });
   }
 
+  function openConfigOwnerLoanModal() {
+    const p = state.prestamoDueno || { montoPrestado: 7000, notas: '' };
+    const body = `
+      <div class="form-grid">
+        <div class="form-group full">
+          <label class="form-label">Monto total prestado al negocio (S/)</label>
+          <input type="number" step="0.1" class="input" id="mOwMonto" value="${p.montoPrestado || 0}" />
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Notas</label>
+          <input class="input" id="mOwNotas" value="${esc(p.notas || '')}" placeholder="Ej: Capital para compra Paraguayo" />
+        </div>
+      </div>
+    `;
+    openModal('Capital Prestado por el Dueño', body, `
+      <button class="btn btn-secondary" id="mCancel">Cancelar</button>
+      <button class="btn btn-primary" id="mSaveOw">Guardar</button>
+    `, () => {
+      document.getElementById('mCancel').onclick = closeModal;
+      document.getElementById('mSaveOw').onclick = () => {
+        state.prestamoDueno = {
+          montoPrestado: Number(document.getElementById('mOwMonto').value) || 0,
+          notas: document.getElementById('mOwNotas').value.trim()
+        };
+        closeModal();
+        persistAndSync('Capital prestado actualizado');
+      };
+    });
+  }
+
+  function openAddOwnerDevModal() {
+    const body = `
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">Fecha</label>
+          <input type="date" class="input" id="mDvFecha" value="${S.todayISO()}" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Monto (S/)</label>
+          <input type="number" step="0.1" min="0" class="input" id="mDvMonto" placeholder="Ej: 2000" />
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Concepto</label>
+          <input class="input" id="mDvConcepto" placeholder="Ej: Pago terreno / Gastos personales / Devolución" />
+        </div>
+        <div class="form-group full">
+          <label class="form-label">Medio de donde salió el dinero</label>
+          <select class="select" id="mDvMedio">
+            ${S.MEDIOS_PAGO.map((m) => `<option value="${m}">${m}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+    `;
+    openModal('Registrar Devolución / Retiro al Dueño', body, `
+      <button class="btn btn-secondary" id="mCancel">Cancelar</button>
+      <button class="btn btn-primary" id="mSaveDv">Guardar</button>
+    `, () => {
+      document.getElementById('mCancel').onclick = closeModal;
+      document.getElementById('mSaveDv').onclick = () => {
+        const monto = Number(document.getElementById('mDvMonto').value) || 0;
+        if (monto <= 0) return toast('Ingresa un monto mayor a 0.', true);
+        if (!Array.isArray(state.devolucionesDueno)) state.devolucionesDueno = [];
+        state.devolucionesDueno.push({
+          id: S.uid('dev'),
+          fecha: document.getElementById('mDvFecha').value || S.todayISO(),
+          monto,
+          concepto: document.getElementById('mDvConcepto').value.trim() || 'Devolución al dueño',
+          medioPago: document.getElementById('mDvMedio').value
+        });
+        closeModal();
+        persistAndSync('Devolución registrada');
+      };
+    });
+  }
+
   function openConfigLoanModal() {
     const p = state.prestamo;
     const body = `
@@ -2069,6 +2254,17 @@
     if (btnCfgLoan) btnCfgLoan.onclick = openConfigLoanModal;
     const btnPayLoan = document.getElementById('btnPayLoan');
     if (btnPayLoan) btnPayLoan.onclick = openPayLoanModal;
+    const btnCfgOw = document.getElementById('btnConfigOwnerLoan');
+    if (btnCfgOw) btnCfgOw.onclick = openConfigOwnerLoanModal;
+    const btnAddDv = document.getElementById('btnAddOwnerDev');
+    if (btnAddDv) btnAddDv.onclick = openAddOwnerDevModal;
+    document.querySelectorAll('[data-del-dev]').forEach((b) => {
+      b.onclick = () => {
+        if (!confirm('¿Eliminar este registro de devolución?')) return;
+        state.devolucionesDueno = (state.devolucionesDueno || []).filter((d) => d.id !== b.dataset.delDev);
+        persistAndSync('Registro eliminado');
+      };
+    });
     document.querySelectorAll('[data-del-cuota]').forEach((b) => {
       b.onclick = () => {
         if (!confirm('¿Eliminar esta cuota?')) return;
