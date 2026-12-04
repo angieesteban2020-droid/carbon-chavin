@@ -6,7 +6,7 @@
   const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwhDImRU72M88MuC-Wmct1nA4CeImS_M9xg4sbAlSLXtrSqamosW1mnkZxV9okM8FWBAg/exec';
   const DEFAULT_API_PIN = 'chavin2026';
 
-  const MEDIOS_PAGO = ['Efectivo', 'Yape', 'Plin', 'Transferencia'];
+  const MEDIOS_PAGO = ['Efectivo', 'Yape', 'Plin', 'Transferencia', 'Caja Chica'];
 
   const CATEGORIAS_GASTO = [
     { id: 'Alquiler', label: 'Alquiler de almacén', tipo: 'fijo', icon: '🏠' },
@@ -20,8 +20,20 @@
     { id: 'Otros', label: 'Otros gastos', tipo: 'variable', icon: '🧾' }
   ];
 
+  function toNum(v) {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+    if (v === null || v === undefined || v === '') return 0;
+    const s = String(v).trim().replace(/\s+/g, '');
+    // Si tiene coma y punto (ej. 1,234.50), quitar coma de miles; si solo tiene coma (ej. 2112,6), cambiar a punto
+    const normalized = (s.includes(',') && s.includes('.'))
+      ? s.replace(/,/g, '')
+      : s.replace(',', '.');
+    const n = Number(normalized);
+    return Number.isFinite(n) ? n : 0;
+  }
+
   function round2(n) {
-    return Math.round(((Number(n) || 0) + Number.EPSILON) * 100) / 100;
+    return Math.round((toNum(n) + Number.EPSILON) * 100) / 100;
   }
 
   function uid(prefix) {
@@ -74,7 +86,7 @@
         apiPin: DEFAULT_API_PIN,
         lastSync: null,
         theme: 'light',
-        saldosIniciales: { Efectivo: 0, Yape: 0, Plin: 0, Transferencia: 0 }
+        saldosIniciales: { Efectivo: 0, Yape: 0, Plin: 0, Transferencia: 0, 'Caja Chica': 0 }
       },
       lotes: [],
       compras: [],
@@ -92,7 +104,12 @@
         fechaInicio: todayISO(),
         activo: false
       },
-      cuotasPrestamo: []
+      cuotasPrestamo: [],
+      prestamoDueno: {
+        montoPrestado: 7000,
+        notas: 'Capital prestado por el dueño para compra de Paraguayo'
+      },
+      devolucionesDueno: []
     };
   }
 
@@ -304,9 +321,21 @@
       (merged.config && merged.config.saldosIniciales) || {}
     );
     merged.prestamo = Object.assign({}, base.prestamo, (raw && raw.prestamo) || {});
-    ['lotes', 'compras', 'ventas', 'clientes', 'cobros', 'gastos', 'proveedores', 'cuotasPrestamo'].forEach((k) => {
+    merged.prestamoDueno = Object.assign({}, base.prestamoDueno, (raw && raw.prestamoDueno) || {});
+    ['lotes', 'compras', 'ventas', 'clientes', 'cobros', 'gastos', 'proveedores', 'cuotasPrestamo', 'devolucionesDueno'].forEach((k) => {
       if (!Array.isArray(merged[k])) merged[k] = [];
     });
+    // Normalizar campos numéricos que pudieron llegar como "2112,6" desde Google Sheets
+    (merged.compras || []).forEach((c) => {
+      ['sacos', 'kilos', 'montoCarbon', 'flete', 'descarga', 'bolsasVacias'].forEach((f) => { c[f] = toNum(c[f]); });
+    });
+    (merged.ventas || []).forEach((v) => {
+      ['cantidad', 'precioUnitario', 'total', 'montoPagado'].forEach((f) => { v[f] = toNum(v[f]); });
+    });
+    (merged.cobros || []).forEach((cb) => { cb.monto = toNum(cb.monto); });
+    (merged.gastos || []).forEach((g) => { g.monto = toNum(g.monto); });
+    (merged.cuotasPrestamo || []).forEach((cuo) => { cuo.monto = toNum(cuo.monto); });
+    (merged.devolucionesDueno || []).forEach((d) => { d.monto = toNum(d.monto); });
     return merged;
   }
 
@@ -514,28 +543,46 @@
 
   function calcCashBalances(state) {
     const saldos = {
-      Efectivo: Number(state.config?.saldosIniciales?.Efectivo) || 0,
-      Yape: Number(state.config?.saldosIniciales?.Yape) || 0,
-      Plin: Number(state.config?.saldosIniciales?.Plin) || 0,
-      Transferencia: Number(state.config?.saldosIniciales?.Transferencia) || 0
+      Efectivo: toNum(state.config?.saldosIniciales?.Efectivo),
+      Yape: toNum(state.config?.saldosIniciales?.Yape),
+      Plin: toNum(state.config?.saldosIniciales?.Plin),
+      Transferencia: toNum(state.config?.saldosIniciales?.Transferencia),
+      'Caja Chica': toNum(state.config?.saldosIniciales?.['Caja Chica'])
     };
 
     const add = (medio, delta) => {
       const key = MEDIOS_PAGO.includes(medio) ? medio : 'Efectivo';
-      saldos[key] += Number(delta) || 0;
+      saldos[key] = round2(saldos[key] + toNum(delta));
     };
 
-    (state.ventas || []).forEach((v) => add(v.medioPago, Number(v.montoPagado) || 0));
-    (state.cobros || []).forEach((c) => add(c.medioPago, Number(c.monto) || 0));
-    (state.gastos || []).forEach((g) => add(g.medioPago, -(Number(g.monto) || 0)));
+    (state.ventas || []).forEach((v) => add(v.medioPago, toNum(v.montoPagado)));
+    (state.cobros || []).forEach((c) => add(c.medioPago, toNum(c.monto)));
+    (state.gastos || []).forEach((g) => add(g.medioPago, -toNum(g.monto)));
     (state.compras || []).forEach((cmp) => {
-      const totalCmp = (Number(cmp.montoCarbon) || 0) + (Number(cmp.flete) || 0) + (Number(cmp.descarga) || 0) + (Number(cmp.bolsasVacias) || 0);
+      const totalCmp = toNum(cmp.montoCarbon) + toNum(cmp.flete) + toNum(cmp.descarga) + toNum(cmp.bolsasVacias);
       add(cmp.medioPago, -totalCmp);
     });
-    (state.cuotasPrestamo || []).forEach((cuo) => add(cuo.medioPago, -(Number(cuo.monto) || 0)));
+    (state.cuotasPrestamo || []).forEach((cuo) => add(cuo.medioPago, -toNum(cuo.monto)));
+    (state.devolucionesDueno || []).forEach((dev) => add(dev.medioPago, -toNum(dev.monto)));
 
-    saldos.Total = saldos.Efectivo + saldos.Yape + saldos.Plin + saldos.Transferencia;
+    saldos.Total = round2(saldos.Efectivo + saldos.Yape + saldos.Plin + saldos.Transferencia + saldos['Caja Chica']);
     return saldos;
+  }
+
+  function calcOwnerLoanSummary(state) {
+    const p = state.prestamoDueno || {};
+    const prestado = toNum(p.montoPrestado);
+    const devs = state.devolucionesDueno || [];
+    const devuelto = round2(devs.reduce((s, d) => s + toNum(d.monto), 0));
+    const pendiente = round2(Math.max(0, prestado - devuelto));
+    const avancePct = prestado > 0 ? Math.min(100, (devuelto / prestado) * 100) : 0;
+    return {
+      prestado,
+      devuelto,
+      pendiente,
+      avancePct,
+      notas: p.notas || ''
+    };
   }
 
   function calcLoanSummary(state) {
@@ -703,6 +750,8 @@
     if (!data.ok) throw new Error(data.error || 'Error al leer Google Sheets.');
     const merged = normalizeState(Object.assign({}, state, data.state, {
       isDemo: false,
+      prestamoDueno: data.state.prestamoDueno || state.prestamoDueno,
+      devolucionesDueno: data.state.devolucionesDueno || state.devolucionesDueno,
       config: Object.assign({}, state.config, data.state.config || {}, {
         scriptUrl: url,
         apiPin: state.config.apiPin,
@@ -773,6 +822,7 @@
     calcTotalReceivables,
     calcCashBalances,
     calcLoanSummary,
+    calcOwnerLoanSummary,
     calcPeriodReport,
     syncPull,
     syncPush
