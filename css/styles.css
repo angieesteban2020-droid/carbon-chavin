@@ -921,6 +921,33 @@ tbody tr:hover { background: var(--surface-alt); }
   color: #34d399;
 }
 
+/* Sub-tabs dentro de las 5 pestañas principales */
+.subtabs {
+  display: inline-flex;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.subtab-btn {
+  border: none;
+  background: transparent;
+  padding: 7px 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: all 0.14s;
+}
+.subtab-btn:hover { color: var(--text); }
+.subtab-btn.active {
+  background: var(--brand);
+  color: #ffffff;
+}
+[data-theme="dark"] .subtab-btn.active { color: #061317; }
+
 /* Modal */
 .modal-backdrop {
   position: fixed;
