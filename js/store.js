@@ -2,7 +2,7 @@
 (function (root) {
   'use strict';
 
-  const STORAGE_KEY = 'carbon_chavin_state_v2';
+  const STORAGE_KEY = 'carbon_chavin_state_v3';
   const DEFAULT_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwhDImRU72M88MuC-Wmct1nA4CeImS_M9xg4sbAlSLXtrSqamosW1mnkZxV9okM8FWBAg/exec';
   const DEFAULT_API_PIN = 'chavin2026';
 
@@ -109,7 +109,16 @@
         montoPrestado: 7000,
         notas: 'Capital prestado por el dueño para compra de Paraguayo'
       },
-      devolucionesDueno: []
+      devolucionesDueno: [
+        {
+          id: 'dev_terreno_1',
+          fecha: '2026-11-28',
+          monto: 2000,
+          concepto: 'Pago terreno (descontado de S/ 7,000)',
+          medioPago: 'Efectivo'
+        }
+      ],
+      historialEdiciones: []
     };
   }
 
@@ -322,7 +331,7 @@
     );
     merged.prestamo = Object.assign({}, base.prestamo, (raw && raw.prestamo) || {});
     merged.prestamoDueno = Object.assign({}, base.prestamoDueno, (raw && raw.prestamoDueno) || {});
-    ['lotes', 'compras', 'ventas', 'clientes', 'cobros', 'gastos', 'proveedores', 'cuotasPrestamo', 'devolucionesDueno'].forEach((k) => {
+    ['lotes', 'compras', 'ventas', 'clientes', 'cobros', 'gastos', 'proveedores', 'cuotasPrestamo', 'devolucionesDueno', 'historialEdiciones'].forEach((k) => {
       if (!Array.isArray(merged[k])) merged[k] = [];
     });
     // Normalizar campos numéricos que pudieron llegar como "2112,6" desde Google Sheets
@@ -569,6 +578,35 @@
     return saldos;
   }
 
+  /**
+   * Saldo operativo en caja: muestra el dinero real que entró por ventas/cobros
+   * menos gastos diarios, cuotas del banco y devoluciones al dueño (sin restar
+   * las compras grandes iniciales del lote para no mostrar saldos negativos confusos).
+   */
+  function calcOperationCashBalances(state) {
+    const saldos = {
+      Efectivo: toNum(state.config?.saldosIniciales?.Efectivo),
+      Yape: toNum(state.config?.saldosIniciales?.Yape),
+      Plin: toNum(state.config?.saldosIniciales?.Plin),
+      Transferencia: toNum(state.config?.saldosIniciales?.Transferencia),
+      'Caja Chica': toNum(state.config?.saldosIniciales?.['Caja Chica'])
+    };
+
+    const add = (medio, delta) => {
+      const key = MEDIOS_PAGO.includes(medio) ? medio : 'Efectivo';
+      saldos[key] = round2(saldos[key] + toNum(delta));
+    };
+
+    (state.ventas || []).forEach((v) => add(v.medioPago, toNum(v.montoPagado)));
+    (state.cobros || []).forEach((c) => add(c.medioPago, toNum(c.monto)));
+    (state.gastos || []).forEach((g) => add(g.medioPago, -toNum(g.monto)));
+    (state.cuotasPrestamo || []).forEach((cuo) => add(cuo.medioPago, -toNum(cuo.monto)));
+    (state.devolucionesDueno || []).forEach((dev) => add(dev.medioPago, -toNum(dev.monto)));
+
+    saldos.Total = round2(saldos.Efectivo + saldos.Yape + saldos.Plin + saldos.Transferencia + saldos['Caja Chica']);
+    return saldos;
+  }
+
   function calcOwnerLoanSummary(state) {
     const p = state.prestamoDueno || {};
     const prestado = toNum(p.montoPrestado);
@@ -752,6 +790,7 @@
       isDemo: false,
       prestamoDueno: data.state.prestamoDueno || state.prestamoDueno,
       devolucionesDueno: data.state.devolucionesDueno || state.devolucionesDueno,
+      historialEdiciones: data.state.historialEdiciones || state.historialEdiciones,
       config: Object.assign({}, state.config, data.state.config || {}, {
         scriptUrl: url,
         apiPin: state.config.apiPin,
@@ -821,6 +860,7 @@
     calcSalesPaymentMap,
     calcTotalReceivables,
     calcCashBalances,
+    calcOperationCashBalances,
     calcLoanSummary,
     calcOwnerLoanSummary,
     calcPeriodReport,
