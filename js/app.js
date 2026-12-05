@@ -1444,15 +1444,15 @@
       <button class="btn btn-primary" id="mSaveEditVenta">Guardar Cambios</button>
     `, () => {
       const upd = () => {
-        const cant = Number(document.getElementById('mEVCant').value) || 0;
-        const precio = Number(document.getElementById('mEVPrecio').value) || 0;
+        const cant = S.round2(document.getElementById('mEVCant').value);
+        const precio = S.round2(document.getElementById('mEVPrecio').value);
         const tot = S.round2(cant * precio);
         document.getElementById('mEVPreview').innerHTML = `<div>Nuevo Total: <strong class="font-mono">${S.formatMoney(tot)}</strong></div>`;
       };
       ['mEVCant', 'mEVPrecio'].forEach((id) => document.getElementById(id).addEventListener('input', upd));
       document.getElementById('mEVEstado').addEventListener('change', (e) => {
-        const cant = Number(document.getElementById('mEVCant').value) || 0;
-        const precio = Number(document.getElementById('mEVPrecio').value) || 0;
+        const cant = S.round2(document.getElementById('mEVCant').value);
+        const precio = S.round2(document.getElementById('mEVPrecio').value);
         const tot = S.round2(cant * precio);
         if (e.target.value === 'pagado') document.getElementById('mEVPagado').value = tot;
         if (e.target.value === 'fiado') document.getElementById('mEVPagado').value = 0;
@@ -1464,8 +1464,8 @@
         const newFecha = document.getElementById('mEVFecha').value || v.fecha;
         const newCli = document.getElementById('mEVCliente').value;
         const newUnidad = document.getElementById('mEVUnidad').value;
-        const newCant = Number(document.getElementById('mEVCant').value) || 0;
-        const newPrecio = Number(document.getElementById('mEVPrecio').value) || 0;
+        const newCant = S.round2(document.getElementById('mEVCant').value);
+        const newPrecio = S.round2(document.getElementById('mEVPrecio').value);
         if (newCant <= 0) return toast('La cantidad debe ser mayor a 0.', true);
         const newTotal = S.round2(newCant * newPrecio);
         const newMedio = document.getElementById('mEVMedio').value;
