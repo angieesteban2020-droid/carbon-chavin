@@ -320,6 +320,7 @@
         meta: `${v.cantidad} ${v.unidad === 'kilo' ? 'kg' : v.unidad === 'cisco' ? 'cisco' : v.unidad === 'saco' ? 'sacos' : 'bolsas'} · ${formatDateShort(v.fecha)}`,
         medio: v.medioPago,
         status: payMap[v.id]?.estadoReal || v.estadoPago,
+        saldo: payMap[v.id]?.saldo ?? Math.max(0, (Number(v.total) || 0) - (Number(v.montoPagado) || 0)),
         amount: Number(v.total) || 0
       })),
       ...state.gastos.map((g) => ({
@@ -562,7 +563,7 @@
                   </div>
                   <div class="feed-amount">
                     <div class="feed-val ${it.amount >= 0 ? 'text-success' : ''}">${it.amount >= 0 ? '+' : ''}${S.formatMoney(it.amount)}</div>
-                    ${it.status && it.status !== 'pagado' ? statusTag(it.status) : ''}
+                    ${it.kind === 'venta' && it.saldo > 0.01 ? `<div class="text-danger" style="font-size:11px; font-weight:600">Saldo: ${S.formatMoney(it.saldo)}</div>` : it.status && it.status !== 'pagado' ? statusTag(it.status) : ''}
                   </div>
                 </div>
               `).join('')}
@@ -760,6 +761,7 @@
                 <th class="text-right">P. Unit</th>
                 <th class="text-right">Total</th>
                 <th class="text-right">Pagado</th>
+                <th class="text-right">Saldo</th>
                 <th>Medio</th>
                 <th>Estado</th>
                 <th></th>
@@ -767,7 +769,8 @@
             </thead>
             <tbody>
               ${filtered.length ? filtered.map((v) => {
-                const p = payMap[v.id] || { inicial: Number(v.montoPagado) || 0, abonos: 0, pagadoTotal: Number(v.montoPagado) || 0, estadoReal: v.estadoPago };
+                const p = payMap[v.id] || { inicial: Number(v.montoPagado) || 0, abonos: 0, pagadoTotal: Number(v.montoPagado) || 0, saldo: Math.max(0, (Number(v.total) || 0) - (Number(v.montoPagado) || 0)), estadoReal: v.estadoPago };
+                const saldoVal = S.round2(p.saldo ?? Math.max(0, (Number(v.total) || 0) - p.pagadoTotal));
                 return `
                 <tr>
                   <td>${formatDateShort(v.fecha)}</td>
@@ -779,6 +782,7 @@
                   <td class="text-right font-mono">${S.formatMoney(v.precioUnitario)}</td>
                   <td class="text-right font-mono font-bold">${S.formatMoney(v.total)}</td>
                   <td class="text-right font-mono font-bold">${S.formatMoney(p.pagadoTotal)}</td>
+                  <td class="text-right font-mono font-bold ${saldoVal > 0.01 ? 'text-danger' : 'text-success'}">${S.formatMoney(saldoVal)}</td>
                   <td>${payTag(v.medioPago)}</td>
                   <td>${statusTag(p.estadoReal)}</td>
                   <td class="text-right" style="white-space:nowrap">
@@ -786,7 +790,7 @@
                     <button class="btn btn-ghost btn-icon-sm" data-del-venta="${v.id}" title="Eliminar">${ico('trash', 14)}</button>
                   </td>
                 </tr>
-              `; }).join('') : `<tr><td colspan="9" class="empty-state">No hay ventas con estos filtros.</td></tr>`}
+              `; }).join('') : `<tr><td colspan="10" class="empty-state">No hay ventas con estos filtros.</td></tr>`}
             </tbody>
           </table>
         </div>
