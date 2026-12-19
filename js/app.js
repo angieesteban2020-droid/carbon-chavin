@@ -778,10 +778,7 @@
                   <td class="text-right font-mono font-bold">${v.cantidad} ${v.unidad === 'kilo' ? 'kg' : v.unidad === 'cisco' ? 'cisco' : v.unidad === 'saco' ? 'sacos' : 'bol.'}</td>
                   <td class="text-right font-mono">${S.formatMoney(v.precioUnitario)}</td>
                   <td class="text-right font-mono font-bold">${S.formatMoney(v.total)}</td>
-                  <td class="text-right font-mono">
-                    <div class="font-bold">${S.formatMoney(p.pagadoTotal)}</div>
-                    ${p.abonos > 0 ? `<div class="text-muted" style="font-size:11px">${S.formatMoney(p.inicial)} + ${S.formatMoney(p.abonos)} abono</div>` : ''}
-                  </td>
+                  <td class="text-right font-mono font-bold">${S.formatMoney(p.pagadoTotal)}</td>
                   <td>${payTag(v.medioPago)}</td>
                   <td>${statusTag(p.estadoReal)}</td>
                   <td class="text-right" style="white-space:nowrap">
@@ -1385,17 +1382,28 @@
     const v = state.ventas.find((x) => x.id === ventaId);
     if (!v) return;
 
-    // Abonos vinculados a esta venta (o del mismo cliente sin ventaId) para verlos y editarlos aquí mismo
+    // Unificar pago inicial (si existe) + abonos vinculados en una sola lista clara
     const linkedCobros = state.cobros.filter((c) => c.ventaId === v.id);
     const unlinkedCobros = state.cobros.filter((c) => !c.ventaId && c.clienteId === v.clienteId);
-    const modalCobros = [...linkedCobros, ...unlinkedCobros].map((c) => ({
-      id: c.id,
-      fecha: c.fecha || S.todayISO(),
-      monto: S.round2(c.monto),
-      medioPago: c.medioPago || 'Yape',
-      notas: c.notas || '',
-      wasUnlinked: !c.ventaId
-    }));
+    const modalCobros = [];
+    if (S.round2(v.montoPagado) > 0) {
+      modalCobros.push({
+        id: S.uid('cob'),
+        fecha: v.fecha || S.todayISO(),
+        monto: S.round2(v.montoPagado),
+        medioPago: v.medioPago || 'Yape',
+        notas: 'Pago registrado en venta'
+      });
+    }
+    [...linkedCobros, ...unlinkedCobros].forEach((c) => {
+      modalCobros.push({
+        id: c.id,
+        fecha: c.fecha || S.todayISO(),
+        monto: S.round2(c.monto),
+        medioPago: c.medioPago || 'Yape',
+        notas: c.notas || ''
+      });
+    });
 
     const body = `
       <div class="form-grid">
@@ -1427,19 +1435,15 @@
           <input type="number" step="0.01" min="0" class="input" id="mEVPrecio" value="${v.precioUnitario}" />
         </div>
         <div class="form-group">
-          <label class="form-label">Medio de Pago inicial</label>
+          <label class="form-label">Medio de Pago principal</label>
           <select class="select" id="mEVMedio">
             ${S.MEDIOS_PAGO.map((m) => `<option value="${m}" ${m === v.medioPago ? 'selected' : ''}>${m}</option>`).join('')}
           </select>
         </div>
-        <div class="form-group full">
-          <label class="form-label">Pago inicial (al entregar la venta, S/)</label>
-          <input type="number" step="0.01" min="0" class="input" id="mEVPagado" value="${S.round2(v.montoPagado)}" />
-        </div>
 
         <div class="form-group full" style="border-top:1px solid var(--border); padding-top:10px; margin-top:2px">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px">
-            <label class="form-label" style="margin:0">Pagos / Abonos adicionales (ej. 500, 600, 1000)</label>
+            <label class="form-label" style="margin:0">Pagos recibidos en esta venta</label>
             <button type="button" class="btn btn-secondary btn-sm" id="mEVAddPay">+ Agregar pago</button>
           </div>
           <div id="mEVPaymentsList" style="display:flex; flex-direction:column; gap:6px"></div>
@@ -1460,7 +1464,7 @@
       const renderPayments = () => {
         const box = document.getElementById('mEVPaymentsList');
         if (!modalCobros.length) {
-          box.innerHTML = `<div class="form-hint">Sin abonos adicionales. Usa "+ Agregar pago" para anotar cada Yape o efectivo que te envíen.</div>`;
+          box.innerHTML = `<div class="form-hint">Sin pagos registrados (Fiado). Toca "+ Agregar pago" para anotar cuánto pagó.</div>`;
         } else {
           box.innerHTML = modalCobros.map((p, idx) => `
             <div style="display:grid; grid-template-columns:125px 95px 1fr 32px; gap:6px; align-items:center">
@@ -1495,9 +1499,7 @@
         const cant = S.round2(document.getElementById('mEVCant').value);
         const precio = S.round2(document.getElementById('mEVPrecio').value);
         const tot = S.round2(cant * precio);
-        const pagIni = S.round2(document.getElementById('mEVPagado').value);
-        const sumAbonos = S.round2(modalCobros.reduce((s, p) => s + S.round2(p.monto), 0));
-        const pagTotal = S.round2(pagIni + sumAbonos);
+        const pagTotal = S.round2(modalCobros.reduce((s, p) => s + S.round2(p.monto), 0));
         const falta = S.round2(Math.max(0, tot - pagTotal));
         document.getElementById('mEVPreview').innerHTML = `
           <div>Total venta: <strong class="font-mono">${S.formatMoney(tot)}</strong></div>
@@ -1511,14 +1513,13 @@
           fecha: S.todayISO(),
           monto: 0,
           medioPago: 'Yape',
-          notas: 'Abono registrado al editar venta',
-          wasUnlinked: false
+          notas: 'Pago registrado'
         });
         renderPayments();
         upd();
       };
 
-      ['mEVCant', 'mEVPrecio', 'mEVPagado'].forEach((id) => document.getElementById(id).addEventListener('input', upd));
+      ['mEVCant', 'mEVPrecio'].forEach((id) => document.getElementById(id).addEventListener('input', upd));
       renderPayments();
       upd();
 
@@ -1532,10 +1533,8 @@
         if (newCant <= 0) return toast('La cantidad debe ser mayor a 0.', true);
         const newTotal = S.round2(newCant * newPrecio);
         const newMedio = document.getElementById('mEVMedio').value;
-        const newPagadoIni = S.round2(Math.max(0, S.round2(document.getElementById('mEVPagado').value)));
-        const validAbonos = modalCobros.filter((p) => S.round2(p.monto) > 0);
-        const sumAbonos = S.round2(validAbonos.reduce((s, p) => s + S.round2(p.monto), 0));
-        const totalPagadoReal = S.round2(newPagadoIni + sumAbonos);
+        const validPagos = modalCobros.filter((p) => S.round2(p.monto) > 0);
+        const totalPagadoReal = S.round2(validPagos.reduce((s, p) => s + S.round2(p.monto), 0));
         const newEstado = totalPagadoReal >= newTotal - 0.01 && newTotal > 0 ? 'pagado' : totalPagadoReal > 0.01 ? 'parcial' : 'fiado';
         const newNotas = document.getElementById('mEVNotas').value.trim();
 
@@ -1543,7 +1542,6 @@
         if (v.cantidad !== newCant) diffs.push(`Cant: ${v.cantidad} → ${newCant}`);
         if (v.precioUnitario !== newPrecio) diffs.push(`Precio: S/${v.precioUnitario} → S/${newPrecio}`);
         if (v.total !== newTotal) diffs.push(`Total: S/${v.total} → S/${newTotal}`);
-        if (S.round2(v.montoPagado) !== newPagadoIni) diffs.push(`Pago inicial: S/${v.montoPagado} → S/${newPagadoIni}`);
         if (v.clienteId !== newCli) diffs.push(`Cliente: ${getClientName(v.clienteId)} → ${getClientName(newCli)}`);
         if (v.fecha !== newFecha) diffs.push(`Fecha: ${v.fecha} → ${newFecha}`);
 
@@ -1553,15 +1551,15 @@
         v.cantidad = newCant;
         v.precioUnitario = newPrecio;
         v.total = newTotal;
-        v.medioPago = newMedio;
+        v.medioPago = validPagos[0]?.medioPago || newMedio;
         v.estadoPago = newEstado;
-        v.montoPagado = Math.min(newTotal, newPagadoIni);
+        // Todos los pagos de esta venta quedan unificados en cobros vinculados a v.id
+        v.montoPagado = 0;
         v.notas = newNotas;
 
-        // Reemplazar los cobros que correspondían a esta venta (vinculados o mostrados del cliente)
         const shownIds = new Set([...linkedCobros, ...unlinkedCobros].map((c) => c.id));
         state.cobros = state.cobros.filter((c) => !shownIds.has(c.id));
-        validAbonos.forEach((p) => {
+        validPagos.forEach((p) => {
           state.cobros.push({
             id: p.id,
             fecha: p.fecha || S.todayISO(),
@@ -1569,7 +1567,7 @@
             ventaId: v.id,
             monto: S.round2(p.monto),
             medioPago: p.medioPago || 'Yape',
-            notas: p.notas || `Abono a venta ${formatDateShort(newFecha)}`
+            notas: p.notas || `Pago venta ${formatDateShort(newFecha)}`
           });
         });
 
